@@ -94,6 +94,9 @@ export const ButtonFrameCss = {
   width: '1px !important',
   'min-width': '100% !important',
   background: 'transparent !important',
+  // The button page has no color-scheme (light). On a page with a dark color-scheme the iframe would inherit it,
+  // and a scheme mismatch makes the browser paint an opaque (white) canvas behind the rounded button
+  'color-scheme': 'light !important',
   position: 'relative !important',
   opacity: '0 !important',
   overflow: 'hidden !important',
@@ -107,8 +110,7 @@ export const ButtonFrameAttrs = {
   scrolling: 'no',
   frameborder: 0,
   allowtransparency: true,
-  // `allowpaymentrequest` is deprecated, Permissions-Policy `allow="payment"` replaces it
-  allowpaymentrequest: true,
+  // Permissions-Policy only: with the deprecated `allowpaymentrequest` as well, Chrome warns in the console
   allow: 'payment',
 }
 

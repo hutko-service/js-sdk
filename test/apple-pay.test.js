@@ -111,8 +111,8 @@ describe('Apple Pay availability', () => {
     const { request, events } = await createRequest()
     request.setPayload(createPayload())
     await wait()
-    // no PaymentRequest in jsdom: google is added last, as the pay.js fallback
-    expect(events.supported).toEqual([['apple', 'google']])
+    // no PaymentRequest in jsdom: google waits for pay.js, which jsdom doesn't load
+    expect(events.supported).toEqual([['apple']])
     expect(window.ApplePaySession.supportsVersion).toHaveBeenCalledWith(3)
     expect(getSdkScripts()).toHaveLength(0)
   })
@@ -122,13 +122,13 @@ describe('Apple Pay availability', () => {
     const { request, events } = await createRequest()
     request.setPayload(createPayload())
     await wait()
-    expect(events.supported).toEqual([['google']])
+    expect(events.supported).toEqual([[]])
     expect(getSdkScripts()).toHaveLength(0)
   })
 
   test('third-party browser: the SDK is loaded once the gateway allows Apple Pay', async () => {
     const { request, events } = await createRequest()
-    expect(events.supported).toEqual([['google']])
+    expect(events.supported).toEqual([[]])
     expect(getSdkScripts()).toHaveLength(0)
 
     request.setPayload(createPayload())
@@ -139,7 +139,7 @@ describe('Apple Pay availability', () => {
     window.ApplePaySession = createApplePaySession()
     scripts[0].dispatchEvent(new Event('load'))
     await wait()
-    expect(events.supported).toEqual([['google'], ['google', 'apple']])
+    expect(events.supported).toEqual([[], ['apple']])
     expect(events.error).toEqual([])
 
     // payload updates don't load the SDK again and don't repeat the event
@@ -168,7 +168,7 @@ describe('Apple Pay availability', () => {
     request.setPayload(createPayload())
     getSdkScripts()[0].dispatchEvent(new Event('error'))
     await wait()
-    expect(events.supported).toEqual([['google']])
+    expect(events.supported).toEqual([[]])
     expect(events.error).toEqual([])
   })
 
@@ -178,7 +178,7 @@ describe('Apple Pay availability', () => {
     window.ApplePaySession = createApplePaySession({ canMakePayments: false })
     getSdkScripts()[0].dispatchEvent(new Event('load'))
     await wait()
-    expect(events.supported).toEqual([['google']])
+    expect(events.supported).toEqual([[]])
   })
 
   test('the page already has the SDK script that is still loading: no second script', async () => {
@@ -192,7 +192,7 @@ describe('Apple Pay availability', () => {
     window.ApplePaySession = createApplePaySession()
     script.dispatchEvent(new Event('load'))
     await wait()
-    expect(events.supported).toEqual([['google'], ['google', 'apple']])
+    expect(events.supported).toEqual([[], ['apple']])
   })
 })
 
@@ -397,6 +397,12 @@ describe('PaymentElement', () => {
     request.setSupported({ fallback: true, provider: ['google', 'apple'] })
     expect(getMounted()).toEqual(['0', '1'])
     expect(apple.show).toHaveBeenCalled()
+  })
+
+  test('the button iframe: allow="payment" without the deprecated allowpaymentrequest', () => {
+    const element = new modules.PaymentElement({ method: 'google', index: 0, appendTo: '#buttons' })
+    expect(element.iframe.getAttribute('allow')).toBe('payment')
+    expect(element.iframe.hasAttribute('allowpaymentrequest')).toBe(false)
   })
 
   test('a supported method is not shown until the gateway allows it', () => {

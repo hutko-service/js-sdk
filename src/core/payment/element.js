@@ -89,8 +89,9 @@ export const PaymentElement = Module.extend({
     this.request.pay(this.params.method)
   },
   onClickFail() {},
-  // Supported methods may be updated after the payload: Apple Pay in third-party browsers
-  // becomes supported once Apple's JS SDK is loaded, so the button needs both states.
+  // Supported methods may be updated after the payload: Apple Pay in third-party browsers becomes supported
+  // once Apple's JS SDK is loaded, Google Pay without PaymentRequest support once pay.js is ready,
+  // so the button needs both states.
   onSupported(cx, supported) {
     this.supported = (supported.provider || []).includes(this.params.method)
     if (this.supported) {

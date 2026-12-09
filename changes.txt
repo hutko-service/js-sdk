@@ -1,14 +1,23 @@
-11.11.2026 => 2.1.0-beta.0
+09.12.2026 => 2.1.0-beta.1
     * Apple Pay in the third-party desktop browsers (Chrome, Edge, Firefox): the payment is confirmed on an iPhone via
       the QR code; Apple Pay JS SDK (1.latest) is loaded only when there is no native ApplePaySession and the gateway
       allows Apple Pay
     * Apple Pay uses ApplePaySession instead of PaymentRequest; the button is shown only if supportsVersion() and
       canMakePayments() are true (no Apple Pay on Android); a failed merchant validation aborts the session
-    * Google Pay: show() is called without canMakePayment() (the user gesture is kept), pay.js is preloaded only when
-      the gateway allows Google Pay
-    * allow="payment" on the API and button iframes
+    * Google Pay: show() is called without canMakePayment() (the user gesture is kept)
+    * Google Pay via pay.js (Safari, iOS, Firefox): pay.js is loaded only when the gateway allows Google Pay, the
+      button is shown only once pay.js is loaded and isReadyToPay() is true; loadPaymentData() is called right in the
+      click, never after waiting for pay.js (a click before it was ready could hang and block the wallet buttons);
+      pay.js errors are passed as code/message, a closed payment sheet is code 20
+    * PaymentRequestApi: the first getSupportedMethods() result has only the wallets the browser supports right away;
+      "google" in Safari, iOS and Firefox (and "apple" in Chrome, Edge and Firefox) is added later with one more
+      "supported" event, so code that builds its own buttons on PaymentRequestApi must listen to "supported"
+    * allow="payment" on the API and button iframes; the deprecated allowpaymentrequest was removed from the button
+      iframe (Chrome warned about both); the button iframe has color-scheme: light, so a page with a dark color-scheme
+      no longer gets a white canvas around the rounded buttons
     * The buttons are shown when the method is supported by both the browser and the gateway, in the "methods" order
-    * README: "Apple Pay" and "Content Security Policy" sections; tests: test/apple-pay.test.js
+    * README: "Apple Pay", "Google Pay" and "Content Security Policy" sections; tests: test/apple-pay.test.js,
+      test/google-pay.test.js
 
 13.03.2026 => 2.0.6
     * The "after" callback of PaymentButton: called before "api.checkout.form", its result extends the form params

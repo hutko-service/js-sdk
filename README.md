@@ -126,6 +126,39 @@ $checkout.get('PaymentButton', {
 - Apple Pay JS SDK assigns `window.onbeforeunload`. Use
   `window.addEventListener('beforeunload', ...)` for your own handlers.
 
+### Google Pay
+
+| Browser | Google Pay |
+|---|---|
+| Chrome, Edge (desktop and Android) | native payment sheet of the browser |
+| Safari, any browser on iOS/iPadOS, Firefox | Google Pay JS: the payment sheet opens in a popup window |
+
+- In Safari, Firefox and on iOS this SDK loads Google Pay JS (`https://pay.google.com/gp/p/js/pay.js`) only
+  when `methods` includes `google` and Google Pay is enabled for the merchant. The Google Pay button is shown
+  once `pay.js` is loaded and Google confirms the browser can pay (`isReadyToPay`), so it may appear a little
+  later than the other buttons. If `pay.js` can't be loaded (blocked by CSP or a content blocker) or Google
+  says no (e.g. in an in-app browser), the button is not shown.
+- The popup must be opened by the customer's click: resolve the `before` callback synchronously, the same as for
+  Apple Pay.
+
+### Supported wallets arrive in steps
+
+`PaymentButton` handles this itself. If you build your own buttons on `PaymentRequestApi`
+(`$checkout.get('PaymentRequestApi')`), don't rely on the first result of `getSupportedMethods()` only: it has the
+wallets the browser supports right away. Google Pay in Safari, Firefox and on iOS (once `pay.js` is ready) and
+Apple Pay in Chrome, Edge and Firefox (once Apple Pay JS SDK is loaded) are added later, after the gateway payload
+(`update()` or `setPayload()`) allows them, with one more `supported` event:
+
+```js
+const request = $checkout.get('PaymentRequestApi')
+request.on('supported', function (supported) {
+  // supported.provider: e.g. ['apple'], then ['apple', 'google'];
+  // show a wallet when the gateway allows it as well (payload.allowed, the "payload" event)
+  renderButtons(supported.provider)
+})
+request.getSupportedMethods()
+```
+
 ## Content Security Policy
 
 If your site sends a `Content-Security-Policy` header, allow the following sources.

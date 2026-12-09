@@ -21,6 +21,16 @@ const canMakePaymentRequest = (config) => (done) => {
 
 let applePayNative = false
 
+// pay.js rejects with {statusCode, statusMessage}. A closed payment sheet is code 20, as in PaymentRequest and
+// ApplePaySession: consumers treat it as a cancel.
+const getGooglePayError = (e) => {
+  const error = e || {}
+  if (error.statusCode === 'CANCELED') {
+    return { code: 20, message: 'Payment request was cancelled' }
+  }
+  return { code: error.statusCode || error.code, message: error.statusMessage || error.message }
+}
+
 const getPaymentMethods = () => {
   return [
     {
@@ -57,10 +67,8 @@ const getSupportedMethods = () => {
   ;(function check() {
     const item = methods.shift()
     if (item === undefined) {
-      if (requestSupported.provider.indexOf('google') === -1) {
-        requestSupported.fallback = true
-        requestSupported.provider.push('google')
-      }
+      // No Google Pay in PaymentRequest: it goes through pay.js, see getGooglePaySdkSupport()
+      requestSupported.fallback = requestSupported.provider.indexOf('google') === -1
       return requestDeferred.resolve(requestSupported)
     }
     item.check(function (status) {
@@ -69,6 +77,38 @@ const getSupportedMethods = () => {
     })
   })()
   return requestDeferred
+}
+
+let googlePaySdkDeferred = null
+
+// Google Pay without PaymentRequest support (Safari, any browser on iOS, Firefox): pay.js is loaded once per page,
+// when a gateway payload allows Google Pay. The method becomes supported only once pay.js is loaded and
+// isReadyToPay() is true: the payment sheet must be opened right in the click, so the button isn't shown before
+// pay.js can open it. Resolves with true when it adds Google Pay to the supported methods.
+const getGooglePaySdkSupport = () => {
+  if (googlePaySdkDeferred) return googlePaySdkDeferred
+  googlePaySdkDeferred = Deferred()
+  const resolve = (status) => {
+    googlePaySdkDeferred.resolve(status === true)
+  }
+  getSupportedMethods().done(function (supported) {
+    // Google Pay in PaymentRequest (Chrome, Edge): supported natively, pay.js is not needed
+    if (supported.fallback === false) {
+      resolve(false)
+      return
+    }
+    GooglePay.load()
+      .done(function () {
+        if (requestSupported.provider.indexOf('google') === -1) {
+          requestSupported.provider.push('google')
+        }
+        resolve(true)
+      })
+      .fail(function () {
+        resolve(false)
+      })
+  })
+  return googlePaySdkDeferred
 }
 
 let applePaySdkDeferred = null
@@ -151,10 +191,14 @@ const PaymentRequestInterface = Module.extend({
   },
   // Wallet scripts are loaded only for the methods the merchant renders and the gateway allows
   loadExternalApi() {
-    if (this.isMethodRequested('google') && this.isMethodAllowed('google')) {
-      getSupportedMethods().done(function (supported) {
-        // Load pay.js before the click, so the payment sheet opens within the user gesture
-        if (supported.fallback) GooglePay.load()
+    if (
+      this.isMethodRequested('google') &&
+      this.isMethodAllowed('google') &&
+      !this.googlePaySdkRequested
+    ) {
+      this.googlePaySdkRequested = true
+      getGooglePaySdkSupport().done((status) => {
+        if (status === true) this.setSupported(requestSupported)
       })
     }
     if (
@@ -381,17 +425,29 @@ export const PaymentRequestApi = PaymentRequestInterface.extend({
       reject({ code: e.code, message: e.message })
     }
   },
+  // pay.js: loadPaymentData() is called right in the click handler, never after waiting for pay.js,
+  // otherwise Safari and Firefox block its popup. Google Pay is supported only once pay.js is ready.
   makePaymentFallback(defer, methods) {
     const self = this
-    GooglePay.load().then(() => {
-      GooglePay.show(methods)
-        .then((details) => {
-          defer.resolveWith(self, [details])
-        })
-        .catch((e) => {
-          defer.rejectWith(self, [{ code: e.code, message: e.message }])
-        })
-    })
+    const reject = function (error) {
+      defer.rejectWith(self, [error])
+    }
+    if (GooglePay.isReady() === false) {
+      return reject({ message: 'Google Pay is not ready' })
+    }
+    let request
+    try {
+      request = GooglePay.show(methods)
+    } catch (e) {
+      return reject({ code: e.code, message: e.message })
+    }
+    request
+      .then(function (details) {
+        defer.resolveWith(self, [details])
+      })
+      .catch(function (e) {
+        reject(getGooglePayError(e))
+      })
   },
   appleSession(params) {
     const defer = Deferred()
