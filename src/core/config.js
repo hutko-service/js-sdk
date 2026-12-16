@@ -9,6 +9,16 @@ export const ProxyUrl = 'http://secure-redirect.cloudipsp.com/submit/'
 
 export const GooglePayApi = 'https://pay.google.com/gp/p/js/pay.js'
 
+// Apple's JS SDK: provides ApplePaySession in third-party browsers (Chrome, Edge, Firefox).
+// Only the `1.latest` build includes it, pinned builds (e.g. `1.2.0`) don't.
+// `components`: without it the SDK also loads the Apple Wallet button, which adds a <style> to the page.
+// `apple-pay-button` is the smallest documented set, the buttons are rendered by this SDK.
+export const ApplePayApi =
+  'https://applepay.cdn-apple.com/jsapi/1.latest/apple-pay-sdk.js?components=apple-pay-button'
+
+// Minimum Apple Pay JS API version for the button, also used when the gateway payload has no version
+export const ApplePayVersion = 3
+
 export const GoogleBaseRequest = {
   apiVersion: 2,
   apiVersionMinor: 0,
@@ -84,6 +94,9 @@ export const ButtonFrameCss = {
   width: '1px !important',
   'min-width': '100% !important',
   background: 'transparent !important',
+  // The button page has no color-scheme (light). On a page with a dark color-scheme the iframe would inherit it,
+  // and a scheme mismatch makes the browser paint an opaque (white) canvas behind the rounded button
+  'color-scheme': 'light !important',
   position: 'relative !important',
   opacity: '0 !important',
   overflow: 'hidden !important',
@@ -97,7 +110,8 @@ export const ButtonFrameAttrs = {
   scrolling: 'no',
   frameborder: 0,
   allowtransparency: true,
-  allowpaymentrequest: true,
+  // Permissions-Policy only: with the deprecated `allowpaymentrequest` as well, Chrome warns in the console
+  allow: 'payment',
 }
 
 export const ButtonCoverCss = {
